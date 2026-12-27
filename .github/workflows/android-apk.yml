@@ -1,85 +1,21 @@
-name: Build Android APK
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
+name: APK
+on: [push, workflow_dispatch]
 jobs:
-  build-android:
-    name: Build Neon District
+  build:
     runs-on: ubuntu-latest
-
+    container: barichello/godot-ci:4.3
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Set up Java
-        uses: actions/setup-java@v6
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o PROJECT_OVERDRIVE_kaynak.zip
+          bash hazirla.sh
+          mkdir -p ~/.config ~/.local/share/godot/export_templates
+          cp -r /root/.config/godot ~/.config/
+          cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
+          godot --headless --import || true
+          godot --headless --export-debug Android PROJECT_OVERDRIVE.apk
+          test -f PROJECT_OVERDRIVE.apk
+      - uses: actions/upload-artifact@v4
         with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android packages
-        run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.1.0" \
-            "ndk;29.0.14206865" \
-            "cmake;3.22.1"
-
-      - name: Extract game project
-        run: |
-          mkdir -p project
-          unzip -q neon_district_android_project.zip -d project
-
-      - name: Download Godot 4.8
-        run: |
-          mkdir -p "$RUNNER_TEMP/godot"
-          curl -L \
-            https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip \
-            -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
-          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
-
-      - name: Install Godot export templates
-        run: |
-          curl -L \
-            https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz \
-            -o "$RUNNER_TEMP/templates.tpz"
-
-          mkdir -p "$RUNNER_TEMP/templates"
-          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
-
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
-          cp -a "$RUNNER_TEMP/templates/templates/." \
-            "$HOME/.local/share/godot/export_templates/4.8.stable/"
-
-      - name: Prepare project
-        run: |
-          mkdir -p project/build
-          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" \
-            --headless --editor --path project --import
-
-      - name: Build APK
-        run: |
-          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" \
-            --headless \
-            --path project \
-            --export-debug "Android" \
-            project/build/neon_district.apk
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v6
-        with:
-          name: neon-district-android-apk
-          path: project/build/neon_district.apk
-          if-no-files-found: error
-          retention-days: 14
+          name: PROJECT_OVERDRIVE
+          path: PROJECT_OVERDRIVE.apk
