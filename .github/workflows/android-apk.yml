@@ -10,43 +10,76 @@ permissions:
 
 jobs:
   build-android:
+    name: Build Neon District
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Extract Game Project
-        run: |
-          unzip -q neon_district_android_project.zip -d project
+        uses: actions/checkout@v6
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
-      - name: Install SDK
+      - name: Install Android packages
         run: |
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.1.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Extract game project
+        run: |
+          mkdir -p project
+          unzip -q neon_district_android_project.zip -d project
+
+      - name: Download Godot 4.8
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -L \
+            https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64"
+
+      - name: Install Godot export templates
+        run: |
+          curl -L \
+            https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz \
+            -o "$RUNNER_TEMP/templates.tpz"
+
+          mkdir -p "$RUNNER_TEMP/templates"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          cp -a "$RUNNER_TEMP/templates/templates/." \
+            "$HOME/.local/share/godot/export_templates/4.8.stable/"
+
+      - name: Prepare project
+        run: |
+          mkdir -p project/build
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" \
+            --headless --editor --path project --import
 
       - name: Build APK
-        uses: firebelley/godot-export@v8.0.0
-        with:
-          godot_executable_download_url: https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          godot_export_templates_download_url: https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
-          relative_project_path: ./project
-          presets_to_export: Android
-          export_debug: true
-          use_preset_export_path: true
-          archive_output: false
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" \
+            --headless \
+            --path project \
+            --export-debug "Android" \
+            project/build/neon_district.apk
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: neon-district-android-apk
           path: project/build/neon_district.apk
           if-no-files-found: error
+          retention-days: 14
